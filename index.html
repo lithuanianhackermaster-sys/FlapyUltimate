@@ -1,0 +1,1021 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Flappy Bird: Ultimate Edition</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&display=swap');
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #2c3e50;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+            font-family: 'Fredoka One', cursive;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        #game-container {
+            position: relative;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+            border-radius: 12px;
+            overflow: hidden;
+            width: 100%;
+            max-width: 480px;
+            height: 100%;
+            max-height: 720px;
+            background: #000;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* UI Overlay */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+        }
+
+        .score-hud {
+            position: absolute;
+            top: 10%;
+            font-size: 4rem;
+            color: white;
+            text-shadow: 4px 4px 0px rgba(0,0,0,0.3);
+            z-index: 5;
+            transition: transform 0.1s;
+        }
+
+        /* Pause button */
+        #pause-btn { transition: transform .08s ease; }
+        #pause-btn:active { transform: translateY(2px); }
+
+        /* Active selection styles for skins/world buttons */
+        .skin-btn.active, .world-btn.active { outline: 3px solid rgba(255,255,255,0.12); box-shadow: 0 6px 0 rgba(0,0,0,0.25) inset; transform: translateY(-2px); }
+
+        /* Make canvas and container touch-friendly */
+        #game-container, canvas { touch-action: manipulation; -ms-touch-action: manipulation; }
+
+        /* Responsive larger buttons for phones */
+        @media (max-width: 420px) {
+            .menu-card button { padding: 12px 18px; font-size:1.05rem; }
+            .cheats-list label { font-size:1rem; }
+            #pause-btn { padding: 10px 14px; font-size:0.95rem; }
+        }
+
+        .menu-card {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 30px;
+            border-radius: 20px;
+            text-align: center;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            pointer-events: auto;
+            transform: scale(1);
+            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        h1 {
+            color: #e67e22;
+            margin: 0 0 10px 0;
+            font-size: 2.5rem;
+            text-shadow: 2px 2px 0px #f1c40f;
+        }
+
+        p {
+            color: #7f8c8d;
+            font-size: 1.2rem;
+            margin: 10px 0 20px 0;
+        }
+
+        button {
+            background: linear-gradient(to bottom, #2ecc71, #27ae60);
+            border: none;
+            padding: 15px 40px;
+            color: white;
+            font-family: 'Fredoka One', cursive;
+            font-size: 1.5rem;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 6px 0 #219150;
+            transition: all 0.1s;
+        }
+
+        button:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #219150;
+        }
+
+        /* Screen Shake Animation */
+        .shake {
+            animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-2px, 0, 0); }
+            20%, 80% { transform: translate3d(4px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-6px, 0, 0); }
+            40%, 60% { transform: translate3d(6px, 0, 0); }
+        }
+
+        .flash {
+            animation: flash 0.2s ease-out;
+        }
+
+        @keyframes flash {
+            0% { background-color: rgba(255,255,255,0.8); }
+            100% { background-color: rgba(255,255,255,0); }
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="flash-overlay" style="position:absolute; width:100%; height:100%; pointer-events:none;"></div>
+    <div id="ui-layer">
+        <div id="score-live" class="score-hud">0</div>
+        <button id="pause-btn" style="position:absolute; top:8px; right:8px; pointer-events:auto; background:rgba(0,0,0,0.35); border:0; padding:8px 10px; border-radius:8px; color:#fff; font-weight:bold; box-shadow:0 4px 0 rgba(0,0,0,0.3);">PAUSE</button>
+        <div id="pause-overlay" style="position:absolute; left:0; top:0; width:100%; height:100%; display:none; align-items:center; justify-content:center; z-index:20; pointer-events:none;">
+            <div style="background:rgba(0,0,0,0.55); padding:18px;border-radius:8px;color:white;font-size:2rem;">PAUSED</div>
+        </div>
+
+        <!-- Start Screen -->
+        <div id="start-screen" class="menu-card">
+            <h1>FLAPPY<br>ULTIMATE</h1>
+            <p>Tap, Click, or Spacebar</p>
+            <button id="start-play">PLAY</button>
+            <div style="display:flex; gap:8px; margin-top:12px; justify-content:center;">
+                <button id="open-cheats" style="background:linear-gradient(to bottom,#3498db,#2980b9); padding:8px 20px; font-size:1rem; box-shadow:0 4px 0 #216489;">CHEATS</button>
+                <button id="open-skins" style="background:linear-gradient(to bottom,#9b59b6,#8e44ad); padding:8px 20px; font-size:1rem; box-shadow:0 4px 0 #5e2f6b;">SKINS</button>
+                <button id="open-maps" style="background:linear-gradient(to bottom,#00b894,#009961); padding:8px 20px; font-size:1rem; box-shadow:0 4px 0 #067a46;">MAPS</button>
+            </div>
+            <div style="margin-top:8px; color:#7f8c8d; font-size:0.9rem;">Skins: <span id="selected-skin">classic</span> • World: <span id="selected-world">default</span></div>
+        </div>
+
+        <!-- Cheats Screen (single player cheats only) -->
+        <div id="cheats-screen" class="menu-card hidden">
+            <h1>CHEATS</h1>
+            <div class="cheats-list">
+                <label class="cheat-toggle"><input type="checkbox" id="cheat-inv"/> Invincibility</label>
+                <label class="cheat-toggle"><input type="checkbox" id="cheat-lowgrav"/> Low Gravity</label>
+                <label class="cheat-toggle"><input type="checkbox" id="cheat-big"/> Big Bird</label>
+                <label class="cheat-toggle"><input type="checkbox" id="cheat-win"/> Instant Win</label>
+                <label class="cheat-toggle"><input type="checkbox" id="cheat-slow"/> Slow Motion (global)</label>
+                <label class="cheat-toggle"><input type="checkbox" id="cheat-sound"/> Sound Effects</label>
+                <label class="cheat-toggle"><input type="checkbox" id="cheat-music"/> Music</label>
+            </div>
+            <div style="margin-top:12px;"><button id="cheats-save">Save & Back</button></div>
+        </div>
+
+        <!-- Skins menu -->
+        <div id="skins-screen" class="menu-card hidden">
+            <h1>SKINS</h1>
+            <p class="small">Choose a character skin</p>
+            <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; justify-content:center;">
+                <button class="skin-btn" data-skin="classic">Classic</button>
+                <button class="skin-btn" data-skin="neon">Neon</button>
+                <button class="skin-btn" data-skin="desert">Desert</button>
+                <button class="skin-btn" data-skin="phoenix">Phoenix</button>
+                <button class="skin-btn" data-skin="dragon">Dragon</button>
+                <button class="skin-btn" data-skin="penguin">Penguin</button>
+            </div>
+            <div style="margin-top:12px; display:flex; gap:12px; align-items:center; justify-content:center;">
+                <canvas id="custom-preview-skin" width="320" height="140" style="background:#00000000; border-radius:6px; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.06);"></canvas>
+            </div>
+            <div style="margin-top:12px;"><button id="skins-back">Back</button></div>
+        </div>
+
+        <!-- Maps menu -->
+        <div id="maps-screen" class="menu-card hidden">
+            <h1>MAPS</h1>
+            <p class="small">Choose the world / background</p>
+            <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; justify-content:center;">
+                <button class="world-btn" data-world="default">Default</button>
+                <button class="world-btn" data-world="forest">Forest</button>
+                <button class="world-btn" data-world="desert">Desert</button>
+                <button class="world-btn" data-world="space">Space</button>
+                <button class="world-btn" data-world="neoncity">Neon City</button>
+                <button class="world-btn" data-world="phoenix">Phoenix Valley</button>
+            </div>
+            <div style="margin-top:12px; display:flex; gap:12px; align-items:center; justify-content:center;">
+                <canvas id="custom-preview-map" width="320" height="140" style="background:#00000000; border-radius:6px; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.06);"></canvas>
+            </div>
+            <div style="margin-top:12px;"><button id="maps-back">Back</button></div>
+        </div>
+
+        <div id="game-over-screen" class="menu-card hidden">
+            <h1 style="color: #e74c3c; text-shadow: 2px 2px 0 #c0392b;">CRASHED!</h1>
+            <div style="display:flex; justify-content:space-around; margin: 20px 0;">
+                <div>
+                    <div style="font-size:0.8rem; color:#95a5a6;">SCORE</div>
+                    <div id="final-score" style="font-size:2rem; color:#34495e;">0</div>
+                </div>
+                <div>
+                    <div style="font-size:0.8rem; color:#95a5a6;">BEST</div>
+                    <div id="best-score" style="font-size:2rem; color:#e67e22;">0</div>
+                </div>
+            </div>
+            <button onclick="game.reset()">RETRY</button>
+        </div>
+    </div>
+    <canvas id="canvas"></canvas>
+</div>
+
+<script>
+/*
+ * Multiplayer and Mode / Cheats integrated version
+ */
+// Mode and Cheats UI state
+const MM = {
+    cheats: {
+        invincibility: false,
+        slowMotion: false,
+        lowGravity: false,
+        bigBird: false,
+        instantWin: false,
+        sound: true,
+        music: true
+    },
+    skin: 'classic',
+    world: 'default'
+};
+// Load saved MM preferences
+try {
+    const _saved = JSON.parse(localStorage.getItem('flappy_MM') || '{}');
+    if (_saved.skin) MM.skin = _saved.skin;
+    if (_saved.world) MM.world = _saved.world;
+    if (_saved.cheats) MM.cheats = Object.assign(MM.cheats, _saved.cheats);
+} catch (e) { /* ignore */ }
+
+// Simple Sound manager (uses WebAudio, resumes on first user gesture)
+const Sound = {
+    ctx: null,
+    enabled(){ return !!(MM && MM.cheats && MM.cheats.sound); },
+    ensure(){ if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)(); if (this.ctx.state === 'suspended') this.ctx.resume(); return this.ctx; },
+    play(name){ if (!this.enabled()) return; const ctx = this.ensure(); try{
+        const t = ctx.currentTime;
+        if (name === 'jump'){
+            const o = ctx.createOscillator(); const g = ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(800, t); o.frequency.exponentialRampToValueAtTime(400, t + 0.12); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.18,t+0.01); g.gain.exponentialRampToValueAtTime(0.001,t+0.14); o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t+0.16);
+        } else if (name === 'score'){
+            const o1 = ctx.createOscillator(); const o2 = ctx.createOscillator(); const g = ctx.createGain(); o1.type='triangle'; o2.type='sine'; o1.frequency.setValueAtTime(880,t); o2.frequency.setValueAtTime(1320,t); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.15,t+0.01); g.gain.exponentialRampToValueAtTime(0.001,t+0.18); o1.connect(g); o2.connect(g); g.connect(ctx.destination); o1.start(t); o2.start(t+0.02); o1.stop(t+0.14); o2.stop(t+0.16);
+        } else if (name === 'flag'){
+            const o = ctx.createOscillator(); const g = ctx.createGain(); o.type='sine'; o.frequency.setValueAtTime(1200,t); o.frequency.exponentialRampToValueAtTime(1600,t+0.12); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.18,t+0.01); g.gain.exponentialRampToValueAtTime(0.001,t+0.18); o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t+0.16);
+        } else if (name === 'crash'){
+            // short noise burst
+            const buffer = ctx.createBuffer(1, ctx.sampleRate * 0.2, ctx.sampleRate); const data = buffer.getChannelData(0); for(let i=0;i<data.length;i++){ data[i] = (Math.random()*2 -1) * Math.exp(-i/data.length*4); } const src = ctx.createBufferSource(); src.buffer = buffer; const g = ctx.createGain(); g.gain.setValueAtTime(0.6,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.25); src.connect(g); g.connect(ctx.destination); src.start(t);
+        } else if (name === 'pause'){
+            const o = ctx.createOscillator(); const g = ctx.createGain(); o.type='square'; o.frequency.setValueAtTime(220,t); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.12,t+0.01); g.gain.exponentialRampToValueAtTime(0.001,t+0.12); o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t+0.14);
+        }
+    }catch(e){}
+    }
+};
+
+// Simple Music manager (menu/game/lose themes) - uses the same audio context
+const Music = {
+    ctx:null, parts:[], intervalId:null, playing:null,
+    ensure(){ if(!this.ctx) this.ctx = Sound.ensure(); return this.ctx; },
+    stop(){ try{ if(this.intervalId) clearInterval(this.intervalId); this.intervalId = null; this.parts.forEach(n=>{ try{ n.stop(); }catch(e){} }); this.parts = []; }catch(e){} this.playing = null; },
+    playMenu(){ if (!MM.cheats || !MM.cheats.music) return; this.stop(); const ctx=this.ensure(); this.playing='menu'; let step = 0; this.intervalId = setInterval(()=>{ const t=ctx.currentTime; const note = [220,260,330,260][step%4]; const o=ctx.createOscillator(); const g=ctx.createGain(); o.type='sine'; o.frequency.setValueAtTime(note,t); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.08,t+0.02); g.gain.exponentialRampToValueAtTime(0.001,t+0.5); o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t+0.45); this.parts.push(o); step++; if(this.parts.length>10) this.parts.shift(); }, 480);
+    },
+    playGame(){ if (!MM.cheats || !MM.cheats.music) return; this.stop(); const ctx=this.ensure(); this.playing='game'; let step=0; this.intervalId = setInterval(()=>{ const t=ctx.currentTime; const notes = [440, 330, 392, 330]; const o=ctx.createOscillator(); const g=ctx.createGain(); o.type='triangle'; o.frequency.setValueAtTime(notes[step%notes.length],t); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.06,t+0.02); g.gain.exponentialRampToValueAtTime(0.001,t+0.28); o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t+0.3); this.parts.push(o); step++; if(this.parts.length>10) this.parts.shift(); }, 360);
+    },
+    playLose(){ this.stop(); if (!MM.cheats || !MM.cheats.music) return; const ctx=this.ensure(); const t=ctx.currentTime; const o=ctx.createOscillator(); const g=ctx.createGain(); o.type='sawtooth'; o.frequency.setValueAtTime(520,t); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.2,t+0.01); g.gain.exponentialRampToValueAtTime(0.001,t+0.6); o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t+0.6); this.playing='lose'; }
+};
+
+// UI wiring for single-player start, cheats, and custom skins/worlds
+window.addEventListener('load', () => {
+    const startPlayBtn = document.getElementById('start-play');
+    const openCheatsBtn = document.getElementById('open-cheats');
+    const cheatsSave = document.getElementById('cheats-save');
+    const openSkinsBtn = document.getElementById('open-skins');
+    const openMapsBtn = document.getElementById('open-maps');
+    const skinsBack = document.getElementById('skins-back');
+    const mapsBack = document.getElementById('maps-back');
+    const selectedSkinLabel = document.getElementById('selected-skin');
+    const selectedWorldLabel = document.getElementById('selected-world');
+
+    // Skins / Maps button wiring
+    if (openSkinsBtn) openSkinsBtn.addEventListener('click', ()=>{ document.getElementById('start-screen').classList.add('hidden'); document.getElementById('skins-screen').classList.remove('hidden'); });
+    if (skinsBack) skinsBack.addEventListener('click', ()=>{ document.getElementById('skins-screen').classList.add('hidden'); document.getElementById('start-screen').classList.remove('hidden'); });
+    if (openMapsBtn) openMapsBtn.addEventListener('click', ()=>{ document.getElementById('start-screen').classList.add('hidden'); document.getElementById('maps-screen').classList.remove('hidden'); });
+    if (mapsBack) mapsBack.addEventListener('click', ()=>{ document.getElementById('maps-screen').classList.add('hidden'); document.getElementById('start-screen').classList.remove('hidden'); });
+
+    // Start
+    startPlayBtn.addEventListener('click', () => {
+        document.getElementById('start-screen').classList.add('hidden');
+        // start the game directly (cutscenes removed)
+        game.start();
+    });
+
+    // Cheats
+    openCheatsBtn.addEventListener('click', () => {
+        document.getElementById('start-screen').classList.add('hidden');
+        document.getElementById('cheats-screen').classList.remove('hidden');
+        // populate single-cheat checkboxes
+        document.getElementById('cheat-inv').checked = !!(MM.cheats && MM.cheats.invincibility);
+        document.getElementById('cheat-lowgrav').checked = !!(MM.cheats && MM.cheats.lowGravity);
+        document.getElementById('cheat-big').checked = !!(MM.cheats && MM.cheats.bigBird);
+        document.getElementById('cheat-win').checked = !!(MM.cheats && MM.cheats.instantWin);
+        document.getElementById('cheat-slow').checked = !!(MM.cheats && MM.cheats.slowMotion);
+        document.getElementById('cheat-sound').checked = !!(MM.cheats && typeof MM.cheats.sound !== 'undefined' ? MM.cheats.sound : true);
+        document.getElementById('cheat-music').checked = !!(MM.cheats && typeof MM.cheats.music !== 'undefined' ? MM.cheats.music : true);
+    });
+
+    cheatsSave.addEventListener('click', () => {
+        MM.cheats = MM.cheats || {};
+        MM.cheats.invincibility = !!document.getElementById('cheat-inv').checked;
+        MM.cheats.lowGravity = !!document.getElementById('cheat-lowgrav').checked;
+        MM.cheats.bigBird = !!document.getElementById('cheat-big').checked;
+        MM.cheats.instantWin = !!document.getElementById('cheat-win').checked;
+        MM.cheats.slowMotion = !!document.getElementById('cheat-slow').checked;
+        MM.cheats.sound = !!document.getElementById('cheat-sound').checked;
+        MM.cheats.music = !!document.getElementById('cheat-music').checked;
+        if (typeof saveMM === 'function') saveMM();
+        document.getElementById('cheats-screen').classList.add('hidden');
+        document.getElementById('start-screen').classList.remove('hidden');
+        // Update music state immediately
+        try{ if (MM.cheats.music) Music.playMenu(); else Music.stop(); }catch(e){}
+    });
+
+    // Custom skins/worlds
+
+
+    // Pause button wiring
+    const pauseBtn = document.getElementById('pause-btn');
+    const pauseOverlay = document.getElementById('pause-overlay');
+    if (pauseBtn) {
+        pauseBtn.addEventListener('click', () => {
+            game.paused = !game.paused;
+            pauseBtn.innerText = game.paused ? 'RESUME' : 'PAUSE';
+            pauseOverlay.style.display = game.paused ? 'flex' : 'none';
+            try{ if (Sound && typeof Sound.play === 'function') Sound.play('pause'); }catch(e){}
+        });
+    }
+
+    // ensure world button applies immediately to the game so maps change live
+    document.querySelectorAll('.world-btn').forEach(b => {
+        const world = b.dataset.world;
+        b.addEventListener('click', () => {
+            document.querySelectorAll('.world-btn').forEach(x=>x.classList.remove('active'));
+            b.classList.add('active');
+            MM.world = world; selectedWorldLabel.innerText = MM.world; saveMM(); renderPreview();
+            try{ if (window.game) game.world = MM.world; }catch(e){}
+        });
+    });
+
+    const previewSkinCanvas = document.getElementById('custom-preview-skin');
+    const previewMapCanvas = document.getElementById('custom-preview-map');
+    let previewTick = 0;
+    function saveMM(){ try{ localStorage.setItem('flappy_MM', JSON.stringify(MM)); }catch(e){} }
+    function renderTo(canvas, drawBirdFlag=true){
+        if(!canvas) return;
+        const ctx = canvas.getContext('2d'); const w = canvas.width, h = canvas.height; ctx.clearRect(0,0,w,h);
+        Graphics.drawBackground(ctx, w, h, previewTick, MM.world);
+        ctx.fillStyle = 'rgba(0,0,0,0.05)'; ctx.fillRect(0, h - 36, w, 36);
+        if(drawBirdFlag) Graphics.drawBird(ctx, Math.round(w*0.45), Math.round(h*0.6), Math.sin(previewTick*0.07)*0.15, previewTick, {skin: MM.skin, color: (MM.skin==='classic' ? '#f1c40f' : undefined), big: !!(MM.cheats && MM.cheats.bigBird)});
+    }
+    function renderPreview(){ renderTo(previewSkinCanvas, true); renderTo(previewMapCanvas, false); }
+
+    // skin buttons: set active state and click handlers
+    document.querySelectorAll('.skin-btn').forEach(b => {
+        const skin = b.dataset.skin;
+        if (MM.skin === skin) b.classList.add('active'); else b.classList.remove('active');
+        b.addEventListener('click', () => {
+            document.querySelectorAll('.skin-btn').forEach(x=>x.classList.remove('active'));
+            b.classList.add('active');
+            MM.skin = skin; selectedSkinLabel.innerText = MM.skin; saveMM(); renderPreview();
+        });
+    });
+    // world buttons: set active state and click handlers
+    document.querySelectorAll('.world-btn').forEach(b => {
+        const world = b.dataset.world;
+        if (MM.world === world) b.classList.add('active'); else b.classList.remove('active');
+        b.addEventListener('click', () => {
+            document.querySelectorAll('.world-btn').forEach(x=>x.classList.remove('active'));
+            b.classList.add('active');
+            MM.world = world; selectedWorldLabel.innerText = MM.world; saveMM(); renderPreview();
+        });
+    });
+
+    // init labels
+    selectedSkinLabel.innerText = MM.skin;
+    selectedWorldLabel.innerText = MM.world;
+    renderPreview();
+    setInterval(()=>{ previewTick++; renderPreview(); }, 90);
+
+    // Resume audio and start menu music on first user interaction (required by browsers)
+    function initAudioOnGesture(){ try{ Sound.ensure(); if (MM.cheats && MM.cheats.music) Music.playMenu(); }catch(e){} document.removeEventListener('pointerdown', initAudioOnGesture); }
+    document.addEventListener('pointerdown', initAudioOnGesture);
+});
+
+// Graphics and particle system (kept from original, with flexibility for skins/worlds)
+const Graphics = {
+    drawBird: (ctx, x, y, rotation, frame, opts = {}) => {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rotation);
+        const scale = opts.big ? 1.4 : 1;
+        ctx.scale(scale, scale);
+        const skin = opts.skin || 'classic';
+
+        if (skin === 'phoenix') {
+            // animated phoenix body
+            const g = ctx.createLinearGradient(-10,-10,20,20); g.addColorStop(0,'#ffce7a'); g.addColorStop(1,'#ff5b2e');
+            ctx.beginPath(); ctx.ellipse(0, 0, 18, 12, -0.2 + Math.sin(frame*0.02)*0.02, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
+            // animated crest
+            const crestY = -12 + Math.sin(frame * 0.18) * 2;
+            ctx.beginPath(); ctx.moveTo(-6,crestY); ctx.lineTo(0,crestY - 10); ctx.lineTo(6,crestY); ctx.fillStyle = '#ff8a47'; ctx.fill();
+            // eye
+            ctx.beginPath(); ctx.arc(8,-6,2,0,Math.PI*2); ctx.fillStyle = '#611d00'; ctx.fill();
+            // beak
+            ctx.beginPath(); ctx.moveTo(8,0); ctx.lineTo(18,4); ctx.lineTo(8,6); ctx.fillStyle = '#ffb84d'; ctx.fill();
+            // animated tail flames
+            for(let i=0;i<5;i++){
+                const tOff = Math.sin(frame*0.12 + i*0.9) * (6 + i*2);
+                ctx.beginPath(); ctx.moveTo(-8 + i*4,8+i*2);
+                ctx.quadraticCurveTo(-10+i*6 + tOff*0.1, 14+i*4 + tOff*0.05, 6 + i*8 + tOff*0.2, 20 + i*6 + Math.abs(tOff*0.3));
+                ctx.fillStyle = `rgba(${255 - i*20}, ${90 + i*30}, ${30}, ${0.9 - i*0.12})`; ctx.fill();
+            }
+            ctx.restore(); return;
+        }
+
+        if (skin === 'dragon') {
+            // green body
+            ctx.beginPath(); ctx.ellipse(0, 0, 18, 12, 0, 0, Math.PI * 2); ctx.fillStyle = opts.color || '#2ecc71'; ctx.fill();
+            // animated horns
+            ctx.beginPath(); ctx.moveTo(-6,-12); ctx.lineTo(-10,-20); ctx.lineTo(-2,-14); ctx.fillStyle = '#144b2f'; ctx.fill();
+            ctx.beginPath(); ctx.moveTo(6,-12); ctx.lineTo(10,-20); ctx.lineTo(2,-14); ctx.fillStyle = '#144b2f'; ctx.fill();
+            // eye
+            ctx.beginPath(); ctx.arc(8,-6,2,0,Math.PI*2); ctx.fillStyle = '#05250d'; ctx.fill();
+            // animated wing flap
+            ctx.save();
+            const wingOsc = Math.sin(frame * 0.15) * 0.7; ctx.translate(-4,0); ctx.rotate(-0.2 + wingOsc);
+            ctx.beginPath(); ctx.moveTo(-2,0); ctx.lineTo(-20 - wingOsc*8,-6 - wingOsc*6); ctx.lineTo(-10,10 + wingOsc*4); ctx.fillStyle='#1f7a43'; ctx.fill();
+            ctx.restore();
+            ctx.restore(); return;
+        }
+
+        if (skin === 'penguin') {
+            // bobbing animation
+            const bob = Math.sin(frame * 0.12) * 3;
+            ctx.translate(0, bob);
+            // body - black
+            ctx.beginPath(); ctx.ellipse(0, 0, 15, 13, 0, 0, Math.PI * 2); ctx.fillStyle = '#0b0b0b'; ctx.fill();
+            // belly
+            ctx.beginPath(); ctx.ellipse(1, 2, 9, 10, 0, 0, Math.PI * 2); ctx.fillStyle = '#ffffff'; ctx.fill();
+            // eye
+            ctx.beginPath(); ctx.arc(6,-6,2.5,0,Math.PI*2); ctx.fillStyle = '#111'; ctx.fill();
+            // beak
+            ctx.beginPath(); ctx.moveTo(6,0); ctx.lineTo(12,4); ctx.lineTo(6,6); ctx.fillStyle = '#f39c12'; ctx.fill(); ctx.restore(); return;
+        }
+
+        if (skin === 'neon') {
+            // neon core body with pulsing glow
+            const glow = 1 + Math.sin(frame * 0.18) * 0.3;
+            ctx.beginPath(); ctx.ellipse(0, 0, 17, 14, 0, 0, Math.PI * 2); ctx.fillStyle = opts.color || '#ff6ec7'; ctx.fill();
+            ctx.save(); ctx.shadowColor = '#6efff5'; ctx.shadowBlur = 10 * glow; ctx.lineWidth = 2 + glow; ctx.strokeStyle = '#6efff5'; ctx.stroke(); ctx.restore();
+            // eye small
+            ctx.beginPath(); ctx.arc(6,-6,3,0,Math.PI*2); ctx.fillStyle = 'white'; ctx.fill(); ctx.restore(); return;
+        }
+
+        if (skin === 'dragon') {
+            // green body
+            ctx.beginPath(); ctx.ellipse(0, 0, 18, 12, 0, 0, Math.PI * 2); ctx.fillStyle = opts.color || '#2ecc71'; ctx.fill();
+            // horns
+            ctx.beginPath(); ctx.moveTo(-6,-12); ctx.lineTo(-10,-20); ctx.lineTo(-2,-14); ctx.fillStyle = '#144b2f'; ctx.fill();
+            ctx.beginPath(); ctx.moveTo(6,-12); ctx.lineTo(10,-20); ctx.lineTo(2,-14); ctx.fillStyle = '#144b2f'; ctx.fill();
+            // eye
+            ctx.beginPath(); ctx.arc(8,-6,2,0,Math.PI*2); ctx.fillStyle = '#05250d'; ctx.fill();
+            // small wing
+            ctx.save(); ctx.translate(-4,0); ctx.rotate(-0.2); ctx.beginPath(); ctx.moveTo(-2,0); ctx.lineTo(-20,-6); ctx.lineTo(-10,10); ctx.fillStyle='#1f7a43'; ctx.fill(); ctx.restore();
+            ctx.restore(); return;
+        }
+
+        if (skin === 'penguin') {
+            // body - black
+            ctx.beginPath(); ctx.ellipse(0, 0, 15, 13, 0, 0, Math.PI * 2); ctx.fillStyle = '#0b0b0b'; ctx.fill();
+            // belly
+            ctx.beginPath(); ctx.ellipse(1, 2, 9, 10, 0, 0, Math.PI * 2); ctx.fillStyle = '#ffffff'; ctx.fill();
+            // eye
+            ctx.beginPath(); ctx.arc(6,-6,2.5,0,Math.PI*2); ctx.fillStyle = '#111'; ctx.fill();
+            // beak
+            ctx.beginPath(); ctx.moveTo(6,0); ctx.lineTo(12,4); ctx.lineTo(6,6); ctx.fillStyle = '#f39c12'; ctx.fill(); ctx.restore(); return;
+        }
+
+        if (skin === 'neon') {
+            // neon core body
+            ctx.beginPath(); ctx.ellipse(0, 0, 17, 14, 0, 0, Math.PI * 2); ctx.fillStyle = opts.color || '#ff6ec7'; ctx.fill();
+            // neon stroke glow
+            ctx.lineWidth = 3; ctx.strokeStyle = '#6efff5'; ctx.stroke();
+            // eye small
+            ctx.beginPath(); ctx.arc(6,-6,3,0,Math.PI*2); ctx.fillStyle = 'white'; ctx.fill(); ctx.restore(); return;
+        }
+
+        // Default classic bird
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 17, 14, 0, 0, Math.PI * 2);
+        ctx.fillStyle = opts.color || '#f1c40f';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#f39c12';
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(6, -6, 8, 0, Math.PI * 2);
+        ctx.fillStyle = 'white'; ctx.fill();
+        ctx.strokeStyle = 'black'; ctx.lineWidth = 2; ctx.stroke();
+
+        ctx.beginPath(); ctx.arc(8, -6, 3, 0, Math.PI * 2); ctx.fillStyle = 'black'; ctx.fill();
+
+        ctx.beginPath(); ctx.moveTo(8, 2); ctx.lineTo(22, 6); ctx.lineTo(8, 10); ctx.fillStyle = '#e67e22'; ctx.fill(); ctx.stroke();
+
+        ctx.save(); const wingOffset = Math.sin(frame * 0.3) * 5; ctx.translate(-2,2); ctx.rotate(wingOffset * 0.1);
+        ctx.beginPath(); ctx.ellipse(0,0,10,6,-0.2,0,Math.PI*2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.stroke(); ctx.restore();
+
+        ctx.restore();
+    },
+    drawPipe: (ctx, x, y, width, height, isTop) => { /* identical to previous */
+        const gradient = ctx.createLinearGradient(x, y, x + width, y);
+        gradient.addColorStop(0, '#73bf2e'); gradient.addColorStop(0.1, '#9ce659'); gradient.addColorStop(0.5, '#73bf2e'); gradient.addColorStop(1, '#558f22');
+        ctx.fillStyle = gradient; ctx.fillRect(x,y,width,height);
+        const capH = 25; const capY = isTop ? y + height - capH : y; ctx.fillRect(x - 3, capY, width + 6, capH);
+        ctx.strokeStyle = '#2d570f'; ctx.lineWidth = 2; ctx.strokeRect(x,y,width,height); ctx.strokeRect(x-3,capY,width+6,capH);
+    },
+    drawBackground: (ctx, width, height, tick, worldOverride) => {
+        const world = worldOverride || ((window.game && game.world) ? game.world : 'default');
+
+        if (world === 'space') {
+            // Deep space gradient
+            const grad = ctx.createLinearGradient(0, 0, 0, height);
+            grad.addColorStop(0, '#001428');
+            grad.addColorStop(1, '#021B2F');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, width, height);
+
+            // Stars
+            ctx.fillStyle = 'white';
+            for (let i = 0; i < 80; i++) {
+                const sx = (i * 71 + tick * 0.3) % width;
+                const sy = (i * 43 + Math.sin(i) * 7) % (height - 160) + 40;
+                const s = (i % 5 === 0) ? 2 : 1;
+                ctx.globalAlpha = 0.6 * ((i % 7) / 7 + 0.3);
+                ctx.fillRect(sx, sy, s, s);
+            }
+            ctx.globalAlpha = 1;
+
+            // Moving planet
+            ctx.beginPath(); ctx.fillStyle = '#ffcc33'; ctx.arc((tick * 0.06) % (width + 120) - 60, 80, 40, 0, Math.PI * 2); ctx.fill();
+
+            // Subtle nebula
+            const neb = ctx.createLinearGradient(0, height * 0.2, width, height * 0.7);
+            neb.addColorStop(0, 'rgba(255, 100, 150, 0.05)'); neb.addColorStop(1, 'rgba(100,100,255,0.03)');
+            ctx.fillStyle = neb; ctx.fillRect(0, height * 0.15, width, height * 0.5);
+            return;
+        }
+
+        if (world === 'forest') {
+            // sky gradient (clear sky blue for Forest)
+            const grad = ctx.createLinearGradient(0, 0, 0, height);
+            // lighter at the top, deeper near horizon
+            grad.addColorStop(0, '#87CEEB');
+            grad.addColorStop(1, '#BFEFFF');
+            ctx.fillStyle = grad; ctx.fillRect(0,0,width,height);
+
+            // floating mountains (as islands): draw with flat top and a sharp point downward
+            const mountainY = Math.round(height * 0.36);
+            const mountainW = Math.max(140, Math.round(width * 0.18));
+            const mountains = [];
+            for (let i=0;i<5;i++){
+                const mx = Math.round((i+0.5) * (width / 5)) + (i%2?20:-20);
+                const mh = mountainW * (0.5 + (i%3)*0.12);
+                mountains.push({x: mx, h: mh});
+            }
+            ctx.fillStyle = '#7fb285';
+            mountains.forEach(m=>{
+                // flat top y (where trees will sit)
+                const flatY = mountainY - Math.round(m.h * 0.6);
+                const tipY = mountainY + Math.round(m.h * 0.9);
+                ctx.beginPath(); ctx.moveTo(m.x - m.h, flatY); ctx.lineTo(m.x + m.h, flatY); ctx.lineTo(m.x, tipY); ctx.closePath(); ctx.fill();
+            });
+
+            // trees planted on top of the flat island tops
+            ctx.fillStyle = '#14532d';
+            mountains.forEach((m,mi)=>{
+                const flatY = mountainY - Math.round(m.h * 0.6);
+                const treeCount = 5 + (mi%3);
+                for (let k=0;k<treeCount;k++){
+                    const tx = Math.round(m.x - m.h*0.6 + (k/(treeCount-1))*m.h*1.2);
+                    const ty = flatY - 6; // sit just above flat top
+                    // trunk
+                    ctx.fillStyle = '#6b4226'; ctx.fillRect(tx-4, ty + 6, 8, 18);
+                    // leaves clusters (anchored)
+                    ctx.fillStyle = '#155935'; ctx.beginPath(); ctx.arc(tx-6, ty, 14, 0, Math.PI*2); ctx.fill(); ctx.beginPath(); ctx.arc(tx+6, ty-8, 18, 0, Math.PI*2); ctx.fill(); ctx.beginPath(); ctx.arc(tx+18, ty-2, 12, 0, Math.PI*2); ctx.fill();
+                }
+            });
+
+            // lower hills (grounded) behind the river
+            const lowerHillY = Math.round(height * 0.66);
+            ctx.fillStyle = '#8fcaa0';
+            for (let i=0;i<6;i++){
+                const hx = Math.round(i * (width / 6) + (width/12));
+                const hw = 80 + (i%3)*40;
+                ctx.beginPath(); ctx.moveTo(hx - hw, lowerHillY); ctx.lineTo(hx, lowerHillY - hw * 0.45); ctx.lineTo(hx + hw, lowerHillY); ctx.closePath(); ctx.fill();
+            }
+
+            // river flowing in front of lower hills (a smooth bezier path)
+            ctx.save();
+            const ry = Math.round(lowerHillY + 6);
+            const riverH = 42;
+            ctx.fillStyle = '#86d3ff';
+            ctx.beginPath(); ctx.moveTo(0, ry);
+            const cp1x = Math.round(width*0.25), cp2x = Math.round(width*0.75);
+            ctx.quadraticCurveTo(cp1x, ry - 36, Math.round(width*0.5), ry);
+            ctx.quadraticCurveTo(cp2x, ry + 36, width, ry);
+            ctx.lineTo(width, ry + riverH); ctx.lineTo(0, ry + riverH); ctx.closePath(); ctx.fill();
+            // subtle shine
+            ctx.globalAlpha = 0.18; ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(0, ry + 6); ctx.quadraticCurveTo(cp1x, ry - 20, Math.round(width*0.5), ry + 6); ctx.quadraticCurveTo(cp2x, ry + 30, width, ry + 6); ctx.lineTo(width, ry + 12); ctx.lineTo(0, ry + 12); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
+            ctx.restore();
+
+            // small low hills beneath the river to hide sky (fills area below river)
+            const subHillY = ry + riverH - 6;
+            ctx.fillStyle = '#77b28f';
+            const subCount = Math.ceil(width / 140) + 1;
+            for (let i=0;i<subCount;i++){
+                const cx = i * (width / subCount) + (width / (subCount*2));
+                const rx = 120 + (i%2)*40;
+                const ryh = 36 + ((i*7)%12);
+                ctx.beginPath();
+                ctx.ellipse(cx, subHillY + ryh/2, rx, ryh, 0, Math.PI, 0);
+                ctx.fill();
+            }
+
+            // grounded trees row in front of river (anchored)
+            ctx.fillStyle = '#155935';
+            const treeBaseY = lowerHillY + 6;
+            const treeSpacing = 36; const treeCols = Math.ceil(width / treeSpacing) + 2;
+            for (let i=0;i<treeCols;i++){
+                const tx = i * treeSpacing - treeSpacing/2;
+                // trunk
+                ctx.fillStyle = '#6b4226'; ctx.fillRect(tx - 3, treeBaseY + 6, 6, 20);
+                // leaves
+                ctx.fillStyle = '#155935'; ctx.beginPath(); ctx.arc(tx - 8, treeBaseY, 10, 0, Math.PI*2); ctx.fill();
+                ctx.beginPath(); ctx.arc(tx + 4, treeBaseY - 8, 14, 0, Math.PI*2); ctx.fill();
+            }
+
+            // dense foreground hedge (anchored, simple shapes) to mask ground and smooth transition
+            ctx.fillStyle = '#134b2e';
+            const hedgeY = Math.round(height - 80 + 6);
+            for (let x = -40; x < width + 40; x += 28){ ctx.beginPath(); ctx.arc(x, hedgeY, 24, 0, Math.PI*2); ctx.fill(); }
+
+            return;
+        }
+
+        if (world === 'desert') {
+            const grad = ctx.createLinearGradient(0, 0, 0, height);
+            grad.addColorStop(0, '#ffe6b3'); grad.addColorStop(1, '#ffd89b'); ctx.fillStyle = grad; ctx.fillRect(0,0,width,height);
+            // dunes
+            ctx.fillStyle = '#f4c271'; for(let i=0;i<4;i++){ ctx.beginPath(); const cx = (i*220 + (tick*0.4)) % (width+220) - 80; ctx.ellipse(cx, height - 40 - (i%2)*10, 220, 60, 0, Math.PI, 0); ctx.fill(); }
+            // cacti in background (increased density, behind dunes)
+            for(let i=0;i<10;i++){ const cx = (i*150 + 60 + Math.sin(i + tick*0.02)*20) % (width+200) - 60; const visibleY = height - 120 - (i%3)*6; if(cx> -120 && cx < width+120){ ctx.fillStyle='#1f6f2b'; ctx.fillRect(cx, visibleY, 10, 36); ctx.fillRect(cx-6, visibleY+8, 8, 8); ctx.fillRect(cx+8, visibleY+8, 8, 8); }}
+            return;
+        }
+
+        if (world === 'neoncity') {
+            const grad = ctx.createLinearGradient(0, 0, 0, height);
+            grad.addColorStop(0, '#060712'); grad.addColorStop(1, '#090b0f'); ctx.fillStyle = grad; ctx.fillRect(0,0,width,height);
+            // skyline with window lights
+            for(let i=0;i<28;i++){
+                const bx = (i*70 + Math.sin(i*0.3 + tick*0.02)*8) % (width+160) - 80;
+                const bh = 80 + (i%5)*18 + Math.sin((i+tick)*0.03)*16;
+                ctx.fillStyle = '#071422'; ctx.fillRect(bx, height - 120 - bh, 48, bh);
+                // windows
+                for(let wy=0; wy< Math.floor(bh/12); wy++){
+                    for(let wx=0; wx<3; wx++){
+                        const wxp = bx + 6 + wx*12;
+                        const wyp = height - 120 - bh + 6 + wy*12;
+                        if (Math.random() > 0.6) ctx.fillStyle = '#fffc'; else ctx.fillStyle = 'rgba(8,255,255,0.08)';
+                        ctx.fillRect(wxp, wyp, 8, 8);
+                    }
+                }
+            }
+            // moving cars on bottom
+            for(let c=0;c<6;c++){ const cx = (tick*2 + c*220)%(width+240)-120; ctx.fillStyle = c%2? '#ff6b6b':'#9bffea'; ctx.fillRect(cx, height-36, 36, 12); ctx.fillStyle='#fff'; ctx.fillRect(cx+2, height-32, 6, 4); ctx.fillRect(cx+26, height-32, 6, 4); }
+            // pulsing neon signs
+            for(let j=0;j<10;j++){ const sx = (j*140 + Math.sin(tick*0.08 + j)*20)%(width+140)-70; const pulse = 0.5 + Math.abs(Math.sin(tick*0.06 + j))/2; ctx.fillStyle = `rgba(${Math.floor(255*pulse)}, ${Math.floor(20*pulse)}, ${Math.floor(200*pulse)}, ${0.9*pulse})`; ctx.fillRect(sx, height - 140, 18, 6); }
+            return;
+        }
+
+        if (world === 'phoenix') {
+            const grad = ctx.createLinearGradient(0, 0, 0, height);
+            grad.addColorStop(0, '#ffecd6'); grad.addColorStop(1, '#ffb997'); ctx.fillStyle = grad; ctx.fillRect(0,0,width,height);
+            // sun/embers
+            ctx.beginPath(); ctx.fillStyle = '#ff8c42'; ctx.arc((tick*0.02)%(width+200)-100, height*0.2, 36, 0, Math.PI*2); ctx.fill();
+            // embers
+            for(let i=0;i<40;i++){ const ex = (i*53 + tick*0.8)%(width); const ey = (i*37 + Math.sin(i + tick*0.05)*10)%(height-60)+30; ctx.fillStyle = `rgba(255,${100 + (i%100)}, ${20}, ${0.06 + (i%5)/20})`; ctx.fillRect(ex,ey,2,2); }
+            // occasional phoenix silhouette
+            if (Math.floor(tick/200)%6 === 0){ ctx.save(); const sx = (tick*0.8)%(width+200)-100; ctx.translate(sx, height*0.3); ctx.scale(0.7,0.7); ctx.fillStyle = 'rgba(20,20,20,0.06)'; ctx.beginPath(); ctx.moveTo(-30,0); ctx.quadraticCurveTo(-10,-20,20,-10); ctx.quadraticCurveTo(40,-4,60,-12); ctx.lineTo(40,0); ctx.quadraticCurveTo(10,10,-20,8); ctx.closePath(); ctx.fill(); ctx.restore(); }
+            return;
+        }
+
+        // Default: bright sky with rolling hills and animated clouds
+        const gradient = ctx.createLinearGradient(0, 0, 0, height);
+        gradient.addColorStop(0, '#7dd3fc');
+        gradient.addColorStop(1, '#a7f3d0');
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, width, height);
+
+        // Rolling hills (parallax)
+        const hillX = (tick * 0.6) % (width * 2);
+        ctx.fillStyle = '#6ee7b7';
+        for (let i = -1; i < 3; i++) {
+            const hx = (i * width / 2) - hillX * 0.4;
+            ctx.beginPath();
+            ctx.ellipse(hx + width / 4, height - 140, width / 2, 80, 0, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Clouds
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        const cloudX = (tick * 0.5) % width;
+        [50, 200, 350].forEach((offset, i) => {
+            let cx = (offset - cloudX + width) % (width + 120) - 60;
+            let cy = 80 + i * 40 + Math.sin(tick * 0.02 + i) * 6;
+            ctx.beginPath(); ctx.arc(cx, cy, 28, 0, Math.PI * 2); ctx.arc(cx + 22, cy - 10, 32, 0, Math.PI * 2); ctx.arc(cx + 44, cy, 28, 0, Math.PI * 2); ctx.fill();
+        });
+
+        // City silhouette for depth
+        ctx.fillStyle = 'rgba(131, 224, 216, 0.5)';
+        const cityX = (tick * 1) % 100;
+        for (let i = 0; i < width / 20 + 2; i++) {
+            let h = 40 + Math.sin(i * 132) * 20;
+            ctx.fillRect((i * 40) - cityX, height - 120 - h, 35, h);
+        }
+    },
+    drawGround: (ctx, width, height, tick, world) => { if (world === 'space') return; const groundH = 100; const y = height - groundH; ctx.fillStyle = '#ded895'; ctx.fillRect(0,y,width,groundH); ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(width,y); ctx.lineWidth = 10; ctx.strokeStyle = '#73bf2e'; ctx.stroke(); ctx.save(); ctx.beginPath(); ctx.rect(0,y,width,groundH); ctx.clip(); ctx.strokeStyle = '#d0c874'; ctx.lineWidth = 3; const offset = (tick * 3) % 20; for (let i = -20; i < width + groundH; i += 20) { ctx.beginPath(); ctx.moveTo(i - offset, y); ctx.lineTo(i - offset - 50, height); ctx.stroke(); } ctx.restore(); ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(width,y); ctx.lineWidth = 3; ctx.strokeStyle = '#554d26'; ctx.stroke(); }
+};
+
+class ParticleSystem { constructor(){ this.particles=[];} spawn(x,y,type){ if(type==='puff'){ this.particles.push({x,y,vx:-2,vy:(Math.random()-0.5)*2,life:1.0,type:'puff',size:Math.random()*5+5}); } else if(type==='explosion'){ for(let i=0;i<20;i++){ this.particles.push({x,y,vx:(Math.random()-0.5)*10,vy:(Math.random()-0.5)*10,life:1.0,type:'feather',color:Math.random()>0.5?'#f1c40f':'#fff'}); } } } updateAndDraw(ctx){ for(let i=this.particles.length-1;i>=0;i--){ let p=this.particles[i]; p.x+=p.vx; p.y+=p.vy; p.life-=0.02; if(p.type==='puff'){ ctx.fillStyle=`rgba(255,255,255,${p.life*0.5})`; ctx.beginPath(); ctx.arc(p.x,p.y,p.size,0,Math.PI*2); ctx.fill(); } else if(p.type==='feather'){ p.vy+=0.2; ctx.fillStyle=p.color; ctx.globalAlpha=p.life; ctx.fillRect(p.x,p.y,4,4); ctx.globalAlpha=1; } if(p.life<=0) this.particles.splice(i,1);} } reset(){ this.particles=[]; } }
+
+const game = {
+    canvas: document.getElementById('canvas'), ctx: document.getElementById('canvas').getContext('2d'), width:0, height:0,
+    state:'menu', tick:0, score:0, highScore: Number(localStorage.getItem('flappy_hs') || 0),
+    bird: { x: 80, y: 0, vy: 0, radius: 12, rotation: 0, color:'#f1c40f', alive:true, score:0, statuses:{stun:0,slow:0,reverse:0} },
+
+    pipes: [], particles: new ParticleSystem(), inputs:{}, gravity:0.25, jumpStrength: -5.5, pipeSpeed:3, pipeGap:140, pipeSpawnRate:100, cheats:{invincibility:false,slowMotion:false,lowGravity:false,bigBird:false,instantWin:false},
+    paused:false, flags:[], nextFlagScore:50, flagMessage:'', messageTimer:0,
+    spawnFlag(){ this.flags.push({ x: this.width + 20, y: this.height - 120, world: this.world }); this.flagMessage = `CONGRATS ${this.score} pts!`; this.messageTimer = 120; this.nextFlagScore += 50; },
+    showMessage(txt, frames=120){ this.flagMessage = txt; this.messageTimer = frames; },
+    init(){ this.resize(); window.addEventListener('resize',()=>this.resize()); this.canvas.addEventListener('mousedown',()=>{ this.playerAction(); }); this.canvas.addEventListener('touchstart',(e)=>{ e.preventDefault(); this.playerAction(); }, {passive:false}); this.canvas.addEventListener('touchmove',(e)=>{ e.preventDefault(); }, {passive:false});
+        document.addEventListener('keydown',(e)=>{
+            const code = e.code;
+            const key = e.key;
+            if (code === 'Space' || key === ' ') this.playerAction();
+            if (code === 'KeyW' || key === 'w' || key === 'W') this.playerAction();
+            if (code === 'KeyR') this.reset();
+        });
+        this.loop=this.loop.bind(this); requestAnimationFrame(this.loop); },
+    resize(){ const dpr=window.devicePixelRatio||1; const rect=document.getElementById('game-container').getBoundingClientRect(); const cssWidth=Math.max(1,rect.width); const cssHeight=Math.max(1,rect.height); this.canvas.style.width=cssWidth+'px'; this.canvas.style.height=cssHeight+'px'; this.canvas.width=Math.max(1,Math.floor(cssWidth*dpr)); this.canvas.height=Math.max(1,Math.floor(cssHeight*dpr)); if(this.ctx.setTransform) this.ctx.setTransform(dpr,0,0,dpr,0,0); else this.ctx.scale(dpr,dpr); this.width=cssWidth; this.height=cssHeight; },
+
+    start(){
+        // Single-player start
+        this.state = 'playing';
+        // Clear pause state
+        this.paused = false; try{ document.getElementById('pause-overlay').style.display = 'none'; document.getElementById('pause-btn').innerText = 'PAUSE'; }catch(e){}
+
+        // Apply cheats from UI (single player)
+        this.cheats = Object.assign({}, MM.cheats || {});
+
+        // Apply skin/world selections from MM
+        this.bird.skin = MM.skin || 'classic';
+        switch(this.bird.skin){
+            case 'neon': this.bird.color = '#ff6ec7'; break;
+            case 'desert': this.bird.color = '#f39c12'; break;
+            case 'phoenix': this.bird.color = '#ff6e2a'; break;
+            case 'dragon': this.bird.color = '#2ecc71'; break;
+            case 'penguin': this.bird.color = '#111111'; break;
+            default: this.bird.color = '#f1c40f'; break;
+        }
+        this.world = MM.world || 'default';
+
+        // Ensure canvas sizes are current before positioning entities
+        this.resize();
+        this.resetEntities();
+        // guarantee bird starts in the middle and not at the top due to race conditions
+        this.bird.vy = 0; this.bird.y = Math.round(this.height * 0.5);
+
+        document.getElementById('start-screen')?.classList.add('hidden');
+        document.getElementById('score-live')?.classList.remove('hidden');
+        document.getElementById('score-live').innerText = '0';
+
+        try{ if (MM.cheats && MM.cheats.music) Music.playGame(); }catch(e){}
+
+        // Do not auto-trigger an action on start — wait for player input so the transition is smooth
+        // Prevent immediate accidental input for a short transition period
+        this.transitionLock = true; setTimeout(()=>{ this.transitionLock = false; }, 220);
+        // Ensure bird position and one physics step are applied immediately so it doesn't appear frozen at top
+        this.bird.y = Math.min(Math.max(this.bird.y, this.bird.radius + 2), this.height - 120);
+        try{ this.update(); this.draw(); }catch(e){}
+    },
+    resetEntities(){
+        this.bird.x = Math.max(60, Math.round(this.width * 0.2));
+        this.bird.y = this.height/2; this.bird.vy=0; this.bird.rotation=0; this.bird.alive=true; this.bird.score=0;
+
+        this.pipes = []; this.flags = []; this.score = 0; this.tick = 0; this.nextFlagScore = 50; this.flagMessage = ''; this.messageTimer = 0; this.particles.reset();
+        this.updateHUD();
+    },
+    reset(){ this.state='menu'; document.getElementById('game-over-screen').classList.add('hidden'); document.getElementById('cheats-screen').classList.add('hidden'); document.getElementById('skins-screen').classList.add('hidden'); document.getElementById('maps-screen').classList.add('hidden'); document.getElementById('start-screen').classList.remove('hidden'); document.getElementById('score-live').innerText=''; document.getElementById('game-container').classList.remove('shake'); try{ document.getElementById('pause-overlay').style.display='none'; document.getElementById('pause-btn').innerText='PAUSE'; }catch(e){} this.paused = false; try{ Music.stop(); }catch(e){} this.resetEntities(); },
+    playerAction(){
+        if (this.transitionLock) return; // ignore actions during short transition/fade
+        if (this.state !== 'playing') return;
+        if (!this.bird.alive) return;
+        this.bird.vy = this.jumpStrength;
+        this.particles.spawn(this.bird.x - 10, this.bird.y + 10, 'puff');
+        try{ if (Sound && typeof Sound.play === 'function') Sound.play('jump'); }catch(e){}
+        if (this.cheats && this.cheats.instantWin) { this.bird.score += 100; this.updateHUD(); }
+    },
+    action(){ this.playerAction(); },
+    playerGameOver(){
+        this.bird.alive = false;
+        // spawn death particles immediately
+        this.particles.spawn(this.bird.x, this.bird.y, 'explosion');
+        // stop music and show game over immediately
+        try{ Music.stop(); if (Sound) Sound.play('crash'); }catch(e){}
+        this.showGameOver();
+    },
+    // Immediate game over (cutscenes removed)
+    gameOver(){
+        try{ Music.stop(); if (Sound) Sound.play('crash'); }catch(e){}
+        this.showGameOver();
+    },
+    showGameOver(){
+        this.state = 'gameover';
+        try{ if (Sound && typeof Sound.play === 'function') Sound.play('crash'); }catch(e){}
+        try{ Music.playLose(); }catch(e){}
+        const container = document.getElementById('game-container'); container.classList.remove('shake'); void container.offsetWidth; container.classList.add('shake');
+        const flash = document.getElementById('flash-overlay'); flash.classList.remove('flash'); void flash.offsetWidth; flash.classList.add('flash');
+        // Spawn explosion at player position
+        this.particles.spawn(this.bird.x,this.bird.y,'explosion');
+
+        const heading = document.querySelector('#game-over-screen h1');
+        if (heading) heading.innerText = 'CRASHED!';
+
+        if (this.score > this.highScore) { this.highScore = this.score; localStorage.setItem('flappy_hs', this.highScore); }
+        setTimeout(()=>{ document.getElementById('score-live').classList.add('hidden'); document.getElementById('game-over-screen').classList.remove('hidden'); document.getElementById('final-score').innerText = this.score; document.getElementById('best-score').innerText = this.highScore; }, 500);
+    },
+
+
+    updateHUD(){
+        const hud = document.getElementById('score-live'); if (hud) hud.innerText = this.score;
+    },
+    update(){
+        // Respect global pause
+        if (this.paused) return;
+
+        // Slow-motion cheat
+        if (this.cheats.slowMotion) {
+            if (this.tick % 2 !== 0) { this.tick++; return; }
+        }
+
+        this.tick++;
+        if (this.state !== 'playing') return;
+
+        // Bird Physics - Player
+        if (this.bird.alive) {
+            let g = (this.cheats && this.cheats.lowGravity) ? this.gravity * 0.4 : this.gravity;
+            if (this.bird.statuses.slow > 0) g *= 0.5;
+            this.bird.vy += g;
+            this.bird.y += this.bird.vy;
+            let targetRotation = Math.min(Math.PI / 4, Math.max(-Math.PI / 4, (this.bird.vy * 0.1)));
+            this.bird.rotation += (targetRotation - this.bird.rotation) * 0.1;
+            if (this.bird.y + this.bird.radius >= this.height - 100) {
+                this.bird.y = this.height - 100 - this.bird.radius;
+                if (!(this.cheats && this.cheats.invincibility)) this.playerGameOver();
+            }
+        }
+
+        // Pipe spawn (single-player) - guard against bad spawn rate
+        const spawnRate = Math.max(1, Math.floor(this.pipeSpawnRate || 100));
+        if (this.tick % spawnRate === 0) {
+            const minPipe = 50;
+            const available = Math.max(0, this.height - 100 - this.pipeGap - minPipe);
+            const range = Math.max(0, available);
+            const topH = Math.floor(Math.random() * (range + 1)) + minPipe;
+            const safeTopH = Number.isFinite(topH) ? topH : minPipe;
+            this.pipes.push({ x: this.width, topH: safeTopH, passed: false });
+        }
+        // Fallback: ensure there is at least occasional pipe in case a cheat or bug cleared them
+        if (this.pipes.length === 0 && this.tick % 120 === 0) {
+            const minPipe = 60; const safeTopH = Math.max(50, Math.floor(this.height/2));
+            this.pipes.push({ x: this.width, topH: safeTopH, passed: false });
+        }
+
+        // Pipes update
+        for (let i = this.pipes.length - 1; i >= 0; i--) {
+            const p = this.pipes[i];
+            p.x -= this.pipeSpeed;
+
+            // Collision checks (player)
+            if (this.bird.alive && this.bird.x + this.bird.radius > p.x + 3 && this.bird.x - this.bird.radius < p.x + 60 - 3) {
+                if (this.bird.y - this.bird.radius + 4 < p.topH || this.bird.y + this.bird.radius - 4 > p.topH + this.pipeGap) {
+                    if (!this.cheats.invincibility) this.playerGameOver();
+                }
+            }
+
+            // Scoring
+            if (!p.passed && this.bird.x > p.x + 60) {
+                p.passed = true;
+                this.score++;
+                this.bird.score = this.score;
+                this.updateHUD();
+                const hud = document.getElementById('score-live'); if (hud) { hud.style.transform = "scale(1.3)"; setTimeout(()=>hud.style.transform = "scale(1)",100); }
+                try{ if (Sound && typeof Sound.play === 'function') Sound.play('score'); }catch(e){}
+                // Flags every 50 points
+                if (this.score >= this.nextFlagScore) {
+                    this.spawnFlag(); try{ if (Sound && typeof Sound.play === 'function') Sound.play('flag'); }catch(e){}
+                }
+            }
+
+            if (p.x < -70) this.pipes.splice(i, 1);
+        }
+
+        // Flags movement and message timer
+        for (let i = this.flags.length - 1; i >= 0; i--) { const f = this.flags[i]; f.x -= this.pipeSpeed; if (f.x < -60) this.flags.splice(i,1); }
+        if (this.messageTimer > 0) this.messageTimer--; else this.flagMessage = '';
+
+        // Decrement status timers
+        ['stun','slow','reverse'].forEach(k => { if (this.bird.statuses[k] > 0) this.bird.statuses[k]--; });
+
+    },
+    draw(){
+        this.ctx.clearRect(0,0,this.width,this.height);
+        Graphics.drawBackground(this.ctx,this.width,this.height,this.tick,this.world);
+        this.pipes.forEach(p=>{ Graphics.drawPipe(this.ctx,p.x,0,60,p.topH,true); Graphics.drawPipe(this.ctx,p.x,p.topH + this.pipeGap,60,this.height - (p.topH + this.pipeGap) - 100,false); });
+        Graphics.drawGround(this.ctx,this.width,this.height,this.tick);
+
+        // Draw flags
+        this.flags.forEach(f => {
+            const poleX = Math.round(f.x);
+            const poleY = f.y;
+            this.ctx.fillStyle = '#6b3e1f'; this.ctx.fillRect(poleX, poleY - 40, 4, 40);
+            // flag color per world
+            let flagColor = '#e74c3c';
+            if (f.world === 'forest') flagColor = '#27ae60';
+            if (f.world === 'desert') flagColor = '#f4a261';
+            if (f.world === 'space') flagColor = '#ffd166';
+            if (f.world === 'neoncity') flagColor = '#8be9ff';
+            if (f.world === 'phoenix') flagColor = '#ff8c42';
+            this.ctx.fillStyle = flagColor;
+            this.ctx.beginPath(); this.ctx.moveTo(poleX + 4, poleY - 40); this.ctx.lineTo(poleX + 26, poleY - 32); this.ctx.lineTo(poleX + 4, poleY - 24); this.ctx.closePath(); this.ctx.fill();
+        });
+
+        this.particles.updateAndDraw(this.ctx);
+
+        // Flag message
+        if (this.messageTimer > 0 && this.flagMessage) {
+            this.ctx.save(); this.ctx.fillStyle = 'rgba(255,255,255,0.95)'; this.ctx.font = '20px Fredoka One'; this.ctx.textAlign='center'; this.ctx.fillText(this.flagMessage, this.width/2, 80); this.ctx.restore();
+        }
+
+
+
+        // Draw Bird (if playing)
+        if (this.state !== 'menu') {
+            if(this.state === 'gameover' && this.bird.y >= this.height - 115) {
+                // Don't draw bird if it's dead on the floor (exploded)
+            } else {
+                Graphics.drawBird(this.ctx, this.bird.x, this.bird.y, this.bird.rotation, this.tick, {skin: this.bird.skin, color:this.bird.color, big: !!(this.cheats && this.cheats.bigBird)});
+            }
+        }
+
+        this.updateHUD();
+    },
+    loop(){ this.update(); this.draw(); requestAnimationFrame(this.loop); }
+};
+
+// Start
+window.addEventListener('load', () => game.init());
+
+</script>
+</body>
+</html>
+
